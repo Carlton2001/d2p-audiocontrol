@@ -34,49 +34,81 @@ function updateButtonStyle(button) {
         (opacity ? ` background-color: rgba(255, 255, 255, ${opacity});` : '');
 }
 
-function addProgress(bar, players, state, pid) {
+function addProgress(bar, players, state, pid, previousProgress) {
     const {length, probeTitle, path} = state;
-    if (length) {
-        showProgress(bar, players, state, length);
-    } else if (path || probeTitle) {
-        const cancel = new Gio.Cancellable();
-        bar.connect('destroy', () => cancel.cancel());
-        localDuration(pid, probeTitle, path, cancel).then(duration => {
-            if (duration && !cancel.is_cancelled())
-                showProgress(bar, players, state, duration);
-        }).catch(() => {
-            // Access to /proc or ffprobe may be unavailable.
-        });
-    }
-}
-
-function showProgress(bar, players, state, length) {
-    const {player, track, seekable} = state;
+    const {seekable} = state;
     const progress = new St.BoxLayout({
         ...VERTICAL_LAYOUT,
         style_class: 'd2p-audio-progress',
         style: BACKGROUND + ' padding: 2px 12px 6px; color: #f6f5f4; font-size: 11px;',
-        visible: false,
+        visible: !!previousProgress,
     });
-    const slider = new Slider(0);
+    const slider = new Slider(previousProgress?.value ?? 0);
     slider.style = 'height: 18px; -barlevel-height: 4px; -slider-handle-radius: 5px;' +
         ' -barlevel-background-color: rgba(255, 255, 255, 0.24);' +
         ' -barlevel-active-background-color: #99c1f1; color: #ffffff;';
     slider.accessible_name = 'Position de lecture';
-    slider.reactive = slider.can_focus = seekable;
+    slider.reactive = slider.can_focus = false;
     const times = new St.BoxLayout();
-    const elapsed = new St.Label({x_expand: true});
+    const elapsed = new St.Label({text: previousProgress?.elapsed ?? '0:00', x_expand: true});
     times.add_child(elapsed);
-    times.add_child(new St.Label({text: clockTime(length)}));
+    const total = new St.Label({text: previousProgress?.total ?? ''});
+    times.add_child(total);
     progress.add_child(slider);
     progress.add_child(times);
     bar.add_child(progress);
 
+    const cancel = new Gio.Cancellable();
+    let timeout = 0;
+    if (previousProgress) {
+        // Keep the last frame read-only until the new position and duration are both ready.
+        timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+            timeout = 0;
+            progress.hide();
+            bar.style = BUTTONS_ONLY_STYLE;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+    bar.connect('destroy', () => {
+        cancel.cancel();
+        if (timeout)
+            GLib.Source.remove(timeout);
+    });
+
+    function start(duration) {
+        bindProgress(bar, players, state, duration, slider, elapsed, cancel, () => {
+            if (timeout) {
+                GLib.Source.remove(timeout);
+                timeout = 0;
+            }
+            bar.style = CONTROLS_STYLE;
+            total.text = clockTime(duration);
+            progress.show();
+            slider.reactive = slider.can_focus = seekable;
+        });
+    }
+
+    if (length) {
+        start(length);
+    } else if (path || probeTitle) {
+        localDuration(pid, probeTitle, path, cancel).then(duration => {
+            if (duration && !cancel.is_cancelled())
+                start(duration);
+        }).catch(() => {
+            // Access to /proc or ffprobe may be unavailable.
+        });
+    }
+    return () => progress.visible
+        ? {value: slider.value, elapsed: elapsed.text, total: total.text}
+        : null;
+}
+
+function bindProgress(bar, players, state, length, slider, elapsed, cancel, reveal) {
+    const {player, track, seekable} = state;
     let dragging = false;
     let updating = false;
     let pending = false;
     let revision = 0;
-    const cancel = new Gio.Cancellable();
 
     function seek() {
         if (!seekable)
@@ -115,9 +147,9 @@ function showProgress(bar, players, state, length) {
                 slider._unsnappedValue = null;
             elapsed.text = clockTime(Math.max(0, Math.min(length, position)));
             updating = false;
-            if (!progress.visible) {
-                bar.style = CONTROLS_STYLE;
-                progress.show();
+            if (reveal) {
+                reveal();
+                reveal = null;
             }
         });
         return GLib.SOURCE_CONTINUE;
@@ -126,19 +158,18 @@ function showProgress(bar, players, state, length) {
     bar.connect('notify::mapped', refresh);
     refresh();
     const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, refresh);
-    bar.connect('destroy', () => {
-        cancel.cancel();
-        GLib.Source.remove(timer);
-    });
+    bar.connect('destroy', () => GLib.Source.remove(timer));
 }
 
 const CONTROLS_STYLE = 'spacing: 4px; color: #ffffff;';
 
-function controls(players, state, pid) {
+const BUTTONS_ONLY_STYLE = CONTROLS_STYLE + ' padding-bottom: 8px;';
+
+function controls(players, state, pid, previousProgress) {
     const {player} = state;
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
-        style: CONTROLS_STYLE + ' padding-bottom: 8px;',
+        style: previousProgress ? CONTROLS_STYLE : BUTTONS_ONLY_STYLE,
         ...VERTICAL_LAYOUT,
         x_align: Clutter.ActorAlign.FILL,
         y_align: Clutter.ActorAlign.END,
@@ -167,8 +198,8 @@ function controls(players, state, pid) {
     else
         button('Lecture', 'playback-start', 'Play', state.toggle);
     button('Suivant', 'skip-forward', 'Next', state.next);
-    addProgress(bar, players, state, pid);
-    return bar;
+    const snapshot = addProgress(bar, players, state, pid, previousProgress);
+    return {bar, snapshot};
 }
 
 export default class AudioControl extends Extension {
@@ -228,16 +259,18 @@ export default class AudioControl extends Extension {
                     if (state && current?.window === window &&
                         Object.keys(state).every(key => state[key] === current.state[key]))
                         continue;
+                    const previousProgress = !!current && current.window === window &&
+                        current.state.player === player ? current.snapshot() : null;
                     current?.bar.destroy();
                     if (!player)
                         continue;
-                    const bar = controls(this._players, state, window.get_pid());
+                    const {bar, snapshot} = controls(this._players, state, window.get_pid(), previousProgress);
                     // A bottom title is the sibling immediately after the thumbnail.
                     const footer = bin?.get_next_sibling();
                     if (footer)
                         bar.margin_bottom = footer.get_preferred_height(-1)[1];
                     bar.connect('destroy', () => this._bars.delete(preview));
-                    this._bars.set(preview, {bar, window, state});
+                    this._bars.set(preview, {bar, snapshot, window, state});
                     preview.add_child(bar);
                 }
             }
