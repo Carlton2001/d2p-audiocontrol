@@ -27,7 +27,7 @@ jobs:
       - name: Package the extension
         run: |
           archive="$(jq -er .uuid metadata.json).shell-extension.zip"
-          zip -X "$archive" metadata.json extension.js players.js stylesheet.css
+          zip -X "$archive" metadata.json extension.js players.js stylesheet.css LICENSE
           unzip -t "$archive"
       - uses: actions/upload-artifact@v6
         if: github.ref_type == 'tag'

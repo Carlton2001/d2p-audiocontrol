@@ -33,7 +33,7 @@ cd d2p-audiocontrol
 Run this command from the directory containing `metadata.json`.
 
 ```sh
-gnome-extensions pack --force --extra-source=players.js .
+gnome-extensions pack --force --extra-source=players.js --extra-source=LICENSE .
 ```
 
 This creates **`d2p-audiocontrol@carlton2001.github.io.shell-extension.zip`** in the current directory. The `--extra-source=players.js` option includes the module that communicates with MPRIS media players. The `--force` option overwrites the existing ZIP archive, if any.
@@ -77,3 +77,7 @@ With the extension enabled, run `./reload` from the repository root. The first t
 The agent then runs `./reload` after making changes. Each run copies the JavaScript and CSS files into a new directory under `.reload/` to bypass the module cache. The message `OK build-…` confirms activation. Prepared builds remain on disk, and loaded modules stay in memory until the session ends.
 
 Disabling the extension stops the loader. Re-enabling it restores the code originally loaded for the session. The installed files remain unchanged. To make changes permanent, follow the [local installation instructions](#local-installation).
+
+## License
+
+Dash to Panel Audio Control is licensed under the [GNU General Public License, version 2 or later](LICENSE) (GPL-2.0-or-later).
