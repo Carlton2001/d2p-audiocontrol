@@ -1,64 +1,66 @@
 # Dash to Panel Audio Control
 
-Extension pour GNOME Shell 51 conçue avec Dash to Panel 74. Active les aperçus de fenêtres dans les préférences de Dash to Panel.
+Control media playback from Dash to Panel window previews. This extension was developed for GNOME Shell 51 with Dash to Panel 74. Enable window previews in Dash to Panel preferences before using it.
 
-## Installation locale
+## Local installation
 
-Le dépôt contient les sources. Pour créer le ZIP installable, utilise la commande `gnome-extensions` fournie avec GNOME Shell.
+This repository contains the source code. Use the `gnome-extensions` command included with GNOME Shell to build an installable ZIP archive.
 
-### 1. Récupérer les sources
+### 1. Get the source code
 
-Si tu as déjà le projet sur ta machine, ouvre un terminal à la racine du dépôt et passe à l’étape 2. Sinon, exécute les commandes suivantes.
+If you already have a copy of the project, open a terminal in the repository root and skip to step 2. Otherwise, run these commands.
 
 ```sh
 git clone https://github.com/Carlton2001/d2p-audiocontrol.git
 cd d2p-audiocontrol
 ```
 
-### 2. Générer le ZIP
+### 2. Build the ZIP archive
 
-Depuis le dossier qui contient `metadata.json`, lance la commande suivante.
+Run this command from the directory containing `metadata.json`.
 
 ```sh
 gnome-extensions pack --force --extra-source=players.js .
 ```
 
-Cette commande crée **`d2p-audiocontrol@carlton2001.github.io.shell-extension.zip`** dans le dossier courant. L’option `--extra-source=players.js` inclut le module qui communique avec les lecteurs MPRIS. L’option `--force` remplace le ZIP précédent s’il existe.
+This creates **`d2p-audiocontrol@carlton2001.github.io.shell-extension.zip`** in the current directory. The `--extra-source=players.js` option includes the module that communicates with MPRIS media players. The `--force` option overwrites the existing ZIP archive, if any.
 
-### 3. Installer et activer l’extension
+### 3. Install and enable the extension
 
-Installe directement le ZIP généré, sans le décompresser. Cette commande remplace toute version installée avec le même UUID. Si tu utilisais l’ancien UUID, désactive l’ancienne extension avant d’activer la nouvelle.
+Install the ZIP archive without extracting it. This command replaces any installed version with the same UUID. If you used the previous UUID, disable the old extension before enabling the new one.
 
 ```sh
 gnome-extensions install --force d2p-audiocontrol@carlton2001.github.io.shell-extension.zip
 ```
 
-Ferme puis rouvre ta session GNOME et active l’extension.
+Log out of GNOME, log back in, then enable the extension.
 
 ```sh
 gnome-extensions enable d2p-audiocontrol@carlton2001.github.io
 ```
 
-## Vérification
+## Verify playback controls
 
-Lance une piste dans Soliton et survole son icône. Clique sur Pause, puis sur Lecture. Vérifie que le bouton change aussi quand tu utilises le lecteur directement. Essaie Précédent et Suivant avec une liste de lecture. Les commandes indisponibles sont grisées. Passe ensuite à une application sans lecteur et vérifie que la barre disparaît.
+Play a track in Soliton and hover over its panel icon. Click **Pause**, then **Play**. Check that the button also updates when you pause or resume playback in Soliton. Try **Previous** and **Next** with a playlist. Unavailable controls appear grayed out. Hover over the icon of an app without a media player and check that the controls disappear.
 
-### Progression
+### Playback progress
 
-Sous les boutons, le curseur indique le temps écoulé et la durée totale. Clique ou fais glisser le curseur pour te déplacer dans le morceau ou la vidéo. La position est lue chaque seconde pendant l’affichage de l’aperçu. Sans durée ou position disponible, la barre reste masquée. Si le lecteur interdit le déplacement ou ne fournit pas d’identifiant de piste valide, la barre reste en lecture seule.
+The progress bar below the buttons shows the elapsed time and total duration. Click the bar or drag the slider to seek within a track or video. The extension checks the playback position once per second while the preview is visible.
 
-## Limites
+The bar stays hidden if either the duration or the playback position is unavailable. It becomes read-only if the player disallows seeking or does not provide a valid track ID.
 
-La détection privilégie le processus de la fenêtre, puis l’identifiant du lanceur, le nom du lecteur et le nom du service MPRIS. À priorité égale, le lecteur en cours de lecture est préféré.
+## Limitations
 
-Les applications sans service MPRIS contrôlable ou sans correspondance identifiable restent sans commandes. Plusieurs fenêtres ou onglets peuvent partager le même lecteur. Les commandes disponibles dépendent du lecteur et du contenu.
+To match a window to a player, the extension checks the window’s process first, followed by the launcher ID, player name, and MPRIS service name. If several players match at the same priority, the extension prefers one that is currently playing.
 
-L’intégration utilise les composants internes de Dash to Panel. Une mise à jour de celui-ci peut nécessiter une adaptation.
+Controls appear only when the extension can match a window to a controllable MPRIS service. Multiple windows or tabs may share a player. Available controls depend on the player and the media.
 
-## Développement sans déconnexion
+The extension relies on Dash to Panel internals. Updates to Dash to Panel may require changes to the extension.
 
-Avec l’extension active, lance `./reload` depuis le dépôt. Au premier lancement, ouvre Looking Glass avec Alt+F2, saisis `lg`, valide puis colle la commande affichée par le script. Elle charge le dernier état préparé et surveille les prochaines demandes de rechargement. Utilise cette commande uniquement dans un dépôt de confiance, car le code s’exécute dans GNOME Shell.
+## Development without logging out
 
-Ensuite, l’agent lance `./reload` après ses modifications. Chaque appel copie les fichiers JavaScript et CSS dans un nouveau dossier sous `.reload/` pour éviter le cache des modules. Le message `OK build-…` confirme l’activation. Les versions préparées restent sur disque et les modules chargés restent en mémoire jusqu’à la fin de la session.
+With the extension enabled, run `./reload` from the repository root. The first time you run it, press Alt+F2, type `lg`, and press Enter to open Looking Glass. Paste the command printed by the script. It loads the latest prepared build and listens for future reload requests. Only run this command in a trusted repository because the code runs inside GNOME Shell.
 
-Désactiver l’extension arrête ce mode. La réactiver restaure le code de la session initiale. La version installée sur disque reste inchangée. Pour rendre les changements permanents, suis les étapes d’installation locale.
+The agent then runs `./reload` after making changes. Each run copies the JavaScript and CSS files into a new directory under `.reload/` to bypass the module cache. The message `OK build-…` confirms activation. Prepared builds remain on disk, and loaded modules stay in memory until the session ends.
+
+Disabling the extension stops the loader. Re-enabling it restores the code originally loaded for the session. The installed files remain unchanged. To make changes permanent, follow the [local installation instructions](#local-installation).
