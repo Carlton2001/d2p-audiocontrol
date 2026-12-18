@@ -125,7 +125,10 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
             slider.value = Math.max(0, Math.min(1, position / length));
             elapsed.text = clockTime(Math.max(0, Math.min(length, position)));
             updating = false;
-            progress.show();
+            if (!progress.visible) {
+                bar.style = CONTROLS_STYLE;
+                progress.show();
+            }
         });
         return GLib.SOURCE_CONTINUE;
     }
@@ -139,10 +142,12 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
     });
 }
 
+const CONTROLS_STYLE = 'spacing: 4px; color: #ffffff;';
+
 function controls(player, pendingSeeks, pid) {
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
-        style: 'spacing: 4px; color: #ffffff;',
+        style: CONTROLS_STYLE + ' padding-bottom: 8px;',
         orientation: Clutter.Orientation.VERTICAL,
         x_align: Clutter.ActorAlign.FILL,
         y_align: Clutter.ActorAlign.END,
