@@ -7,7 +7,7 @@ const PATH = '/org/mpris/MediaPlayer2';
 const DBUS = 'org.freedesktop.DBus';
 
 function normalize(value) {
-    return value?.trim().toLowerCase().replace(/\.desktop$/, '');
+    return typeof value === 'string' ? value.trim().toLowerCase().replace(/\.desktop$/, '') : '';
 }
 
 // Compare whole names only. Avoid generic suffixes such as com.vendor.Player.
@@ -162,7 +162,7 @@ export class Players {
         let best = 0;
         for (const entry of this.entries.values()) {
             const {player} = entry;
-            if (!player || !property(player, 'CanControl'))
+            if (!player || property(player, 'CanControl') !== true)
                 continue;
             const rank = score(entry, ids, names, pid);
             if (!rank)
@@ -174,6 +174,54 @@ export class Players {
             }
         }
         return match;
+    }
+
+    // A preview can disappear while the relative seek is waiting for Position.
+    // Keep the request with its player, shared by all previews of that player.
+    seek(player, track, target) {
+        const entry = this.entries.get(player.g_name);
+        if (entry?.player !== player || property(player, 'CanSeek') !== true)
+            return;
+        const info = playbackInfo(property(player, 'Metadata'));
+        if (info.track !== track)
+            return;
+
+        const seek = {track, target, started: null};
+        entry.seek = seek;
+        if (!info.relative) {
+            seek.started = GLib.get_monotonic_time();
+            command(player, 'SetPosition', new GLib.Variant('(ox)', [track, target]));
+            return;
+        }
+
+        readPosition(player, this.cancel, position => {
+            if (this.entries.get(player.g_name) !== entry || entry.seek !== seek)
+                return;
+            if (!Number.isSafeInteger(position) || position < 0 ||
+                property(player, 'CanSeek') !== true ||
+                playbackInfo(property(player, 'Metadata')).track !== track) {
+                entry.seek = null;
+                return;
+            }
+            seek.started = GLib.get_monotonic_time();
+            command(player, 'Seek', new GLib.Variant('(x)', [target - position]));
+        });
+    }
+
+    displayPosition(player, track, position) {
+        const entry = this.entries.get(player.g_name);
+        const seek = entry?.seek;
+        if (entry?.player !== player || !seek || seek.track !== track)
+            return position;
+        if (seek.started === null)
+            return seek.target;
+
+        // Some players briefly report the old position even after replying.
+        const age = GLib.get_monotonic_time() - seek.started;
+        if (age < 2_500_000 && Math.abs(position - seek.target) > age + 500_000)
+            return seek.target;
+        entry.seek = null;
+        return position;
     }
 
     remove(name) {
@@ -215,8 +263,23 @@ export function playbackInfo(metadata) {
         Gio.File.new_for_uri(url).get_path() : null;
     return {
         length: Number.isSafeInteger(length) && length > 0 ? length : null,
-        title, path, relative,
+        // A remote stream may share a title with an unrelated open file.
+        probeTitle: (!url || path) && typeof title === 'string' ? title : null,
+        path, relative,
         track: relative ? JSON.stringify([url, title, value('xesam:artist'), length]) : id,
+    };
+}
+
+export function controlState(player) {
+    const playing = property(player, 'PlaybackStatus') === 'Playing';
+    return {
+        player,
+        ...playbackInfo(property(player, 'Metadata')),
+        playing,
+        previous: property(player, 'CanGoPrevious') === true,
+        toggle: property(player, playing ? 'CanPause' : 'CanPlay') === true,
+        next: property(player, 'CanGoNext') === true,
+        seekable: property(player, 'CanSeek') === true,
     };
 }
 

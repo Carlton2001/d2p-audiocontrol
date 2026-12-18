@@ -7,7 +7,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
-import {Players, clockTime, command, localDuration, playbackInfo, property, readPosition} from './players.js';
+import {Players, clockTime, command, controlState, localDuration, readPosition} from './players.js';
 
 const PANEL = 'dash-to-panel@jderose9.github.com';
 
@@ -29,24 +29,24 @@ function updateButtonStyle(button) {
         (opacity ? ` background-color: rgba(255, 255, 255, ${opacity});` : '');
 }
 
-function addProgress(bar, player, pendingSeeks, pid) {
-    const {length, title, path, track, relative} = playbackInfo(property(player, 'Metadata'));
+function addProgress(bar, players, state, pid) {
+    const {length, probeTitle, path} = state;
     if (length) {
-        showProgress(bar, player, pendingSeeks, length, track, relative);
-    } else if (path || title) {
+        showProgress(bar, players, state, length);
+    } else if (path || probeTitle) {
         const cancel = new Gio.Cancellable();
         bar.connect('destroy', () => cancel.cancel());
-        localDuration(pid, title, path, cancel).then(duration => {
+        localDuration(pid, probeTitle, path, cancel).then(duration => {
             if (duration && !cancel.is_cancelled())
-                showProgress(bar, player, pendingSeeks, duration, track, relative);
+                showProgress(bar, players, state, duration);
         }).catch(() => {
             // Access to /proc or ffprobe may be unavailable.
         });
     }
 }
 
-function showProgress(bar, player, pendingSeeks, length, track, relative) {
-    const seekable = property(player, 'CanSeek');
+function showProgress(bar, players, state, length) {
+    const {player, track, seekable} = state;
     const progress = new St.BoxLayout({
         orientation: Clutter.Orientation.VERTICAL,
         style_class: 'd2p-audio-progress',
@@ -58,7 +58,7 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
         ' -barlevel-background-color: rgba(255, 255, 255, 0.24);' +
         ' -barlevel-active-background-color: #99c1f1; color: #ffffff;';
     slider.accessible_name = 'Position de lecture';
-    slider.reactive = slider.can_focus = Boolean(seekable);
+    slider.reactive = slider.can_focus = seekable;
     const times = new St.BoxLayout();
     const elapsed = new St.Label({x_expand: true});
     times.add_child(elapsed);
@@ -78,17 +78,7 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
             return;
         revision++;
         const target = Math.min(length - 1, Math.round(slider.value * length));
-        pendingSeeks.set(player, {track, target, started: GLib.get_monotonic_time()});
-        if (relative) {
-            const request = revision;
-            readPosition(player, cancel, position => {
-                if (request === revision && Number.isSafeInteger(position) &&
-                    playbackInfo(property(player, 'Metadata')).track === track)
-                    command(player, 'Seek', new GLib.Variant('(x)', [target - position]));
-            });
-        } else {
-            command(player, 'SetPosition', new GLib.Variant('(ox)', [track, target]));
-        }
+        players.seek(player, track, target);
     }
 
     slider.connect('drag-begin', () => { dragging = true; });
@@ -112,17 +102,11 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
             pending = false;
             if (request !== revision || dragging || !Number.isFinite(position))
                 return;
-            const seek = pendingSeeks.get(player);
-            if (seek && seek.track === track) {
-                const age = GLib.get_monotonic_time() - seek.started;
-                // Some players briefly report the old position even after replying.
-                if (age < 2_500_000 && Math.abs(position - seek.target) > age + 500_000)
-                    position = seek.target;
-                else
-                    pendingSeeks.delete(player);
-            }
+            position = players.displayPosition(player, track, position);
             updating = true;
             slider.value = Math.max(0, Math.min(1, position / length));
+            // GNOME 51 keeps the last drag/scroll value as the next keyboard step's base.
+            slider._unsnappedValue = null;
             elapsed.text = clockTime(Math.max(0, Math.min(length, position)));
             updating = false;
             if (!progress.visible) {
@@ -144,7 +128,8 @@ function showProgress(bar, player, pendingSeeks, length, track, relative) {
 
 const CONTROLS_STYLE = 'spacing: 4px; color: #ffffff;';
 
-function controls(player, pendingSeeks, pid) {
+function controls(players, state, pid) {
+    const {player} = state;
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
         style: CONTROLS_STYLE + ' padding-bottom: 8px;',
@@ -159,8 +144,7 @@ function controls(player, pendingSeeks, pid) {
         x_align: Clutter.ActorAlign.CENTER,
     });
     bar.add_child(buttons);
-    function button(label, icon, method, capability) {
-        const enabled = property(player, capability) === true;
+    function button(label, icon, method, enabled) {
         const actor = new St.Button({
             accessible_name: label,
             reactive: enabled, can_focus: enabled, opacity: enabled ? 255 : 90,
@@ -171,20 +155,18 @@ function controls(player, pendingSeeks, pid) {
         actor.connect('clicked', () => command(player, method));
         buttons.add_child(actor);
     }
-    button('Précédent', 'skip-backward', 'Previous', 'CanGoPrevious');
-    if (property(player, 'PlaybackStatus') === 'Playing')
-        button('Pause', 'playback-pause', 'PlayPause', 'CanPause');
+    button('Précédent', 'skip-backward', 'Previous', state.previous);
+    if (state.playing)
+        button('Pause', 'playback-pause', 'Pause', state.toggle);
     else
-        button('Lecture', 'playback-start', 'PlayPause', 'CanPlay');
-    button('Suivant', 'skip-forward', 'Next', 'CanGoNext');
-    addProgress(bar, player, pendingSeeks, pid);
+        button('Lecture', 'playback-start', 'Play', state.toggle);
+    button('Suivant', 'skip-forward', 'Next', state.next);
+    addProgress(bar, players, state, pid);
     return bar;
 }
 
 export default class AudioControl extends Extension {
     enable() {
-        // Previews can be rebuilt while a player is still applying SetPosition.
-        this._pendingSeeks = new WeakMap();
         this._menus = new Set();
         this._bars = new Map();
         this._bins = new Set();
@@ -232,19 +214,24 @@ export default class AudioControl extends Extension {
                         bin.connectObject('child-added', () => this._queue(),
                             'destroy', () => this._bins.delete(bin), this);
                     }
-                    this._bars.get(preview)?.destroy();
-                    if (!preview.window)
+                    const current = this._bars.get(preview);
+                    const window = preview.window;
+                    const player = window && playerFor(window, this._players);
+                    const state = player && controlState(player);
+                    // Preserve drags and ongoing probes on unrelated MPRIS updates.
+                    if (state && current?.window === window &&
+                        Object.keys(state).every(key => state[key] === current.state[key]))
                         continue;
-                    const player = playerFor(preview.window, this._players);
-                    if (!player || !property(player, 'CanControl'))
+                    current?.bar.destroy();
+                    if (!player)
                         continue;
-                    const bar = controls(player, this._pendingSeeks, preview.window.get_pid());
+                    const bar = controls(this._players, state, window.get_pid());
                     // A bottom title is the sibling immediately after the thumbnail.
                     const footer = bin?.get_next_sibling();
                     if (footer)
                         bar.margin_bottom = footer.get_preferred_height(-1)[1];
                     bar.connect('destroy', () => this._bars.delete(preview));
-                    this._bars.set(preview, bar);
+                    this._bars.set(preview, {bar, window, state});
                     preview.add_child(bar);
                 }
             }
@@ -261,7 +248,7 @@ export default class AudioControl extends Extension {
         for (const bin of this._bins)
             bin.disconnectObject(this);
         this._bins.clear();
-        for (const bar of this._bars.values())
+        for (const {bar} of this._bars.values())
             bar.destroy();
     }
 
@@ -271,7 +258,6 @@ export default class AudioControl extends Extension {
         this._panel = null;
         this._players.destroy();
         this._players = null;
-        this._pendingSeeks = null;
         this._detach();
         if (this._idle)
             GLib.Source.remove(this._idle);
