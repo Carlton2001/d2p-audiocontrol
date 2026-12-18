@@ -1,0 +1,56 @@
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gjs dbus-daemon
+      - name: Test player matching
+        run: dbus-run-session -- gjs -m tests/players.js
+      - name: Test hot reloading (includes an intentional syntax error)
+        run: sh tests/reload.sh
+      - name: Package the extension
+        run: |
+          archive="$(jq -er .uuid metadata.json).shell-extension.zip"
+          zip -X "$archive" metadata.json extension.js players.js stylesheet.css
+          unzip -t "$archive"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: extension
+          path: '*.shell-extension.zip'
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ./*.shell-extension.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Dash to Panel Audio Control $GITHUB_REF_NAME"

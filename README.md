@@ -2,6 +2,19 @@
 
 Control media playback from Dash to Panel window previews. This extension was developed for GNOME Shell 51 with Dash to Panel 74. Enable window previews in Dash to Panel preferences before using it.
 
+## Releases
+
+Download the `.shell-extension.zip` asset from the [latest release](https://github.com/Carlton2001/d2p-audiocontrol/releases/latest) and follow [step 3](#3-install-and-enable-the-extension). The automatically generated source archives are for development.
+
+GitHub Actions runs the tests and builds the extension on every push to `main`. To publish a release, tag the commit you want to ship and push the tag. Replace `v1.0.0` with the desired version.
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Only tags matching `vMAJOR.MINOR.PATCH` trigger publication. Once the tests and build pass, GitHub Actions creates a release with generated notes and attaches the installable ZIP. The tag does not change the numeric GNOME extension version in `metadata.json`.
+
 ## Local installation
 
 This repository contains the source code. Use the `gnome-extensions` command included with GNOME Shell to build an installable ZIP archive.
