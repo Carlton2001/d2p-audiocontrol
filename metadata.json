@@ -3,7 +3,7 @@
   "name": "Dash to Panel Audio Control",
   "description": "Control media playback directly from Dash to Panel window previews. Play, pause, skip tracks, and seek in compatible MPRIS players.\n\nRequires Dash to Panel with window previews enabled.",
   "shell-version": [
-    "51"
+    "46", "47", "48", "49", "50", "51"
   ],
   "url": "https://github.com/Carlton2001/d2p-audiocontrol"
 }

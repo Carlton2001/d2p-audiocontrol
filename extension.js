@@ -18,6 +18,11 @@ function playerFor(window, players) {
     return players.find(ids, app?.get_name(), window.get_pid());
 }
 
+// GNOME 46 and 47 use vertical. GNOME 51 removed it.
+const VERTICAL_LAYOUT = 'orientation' in St.BoxLayout.prototype
+    ? {orientation: Clutter.Orientation.VERTICAL}
+    : {vertical: true};
+
 const BACKGROUND = 'background-color: rgba(26, 26, 30, 0.94);';
 
 function updateButtonStyle(button) {
@@ -48,7 +53,7 @@ function addProgress(bar, players, state, pid) {
 function showProgress(bar, players, state, length) {
     const {player, track, seekable} = state;
     const progress = new St.BoxLayout({
-        orientation: Clutter.Orientation.VERTICAL,
+        ...VERTICAL_LAYOUT,
         style_class: 'd2p-audio-progress',
         style: BACKGROUND + ' padding: 2px 12px 6px; color: #f6f5f4; font-size: 11px;',
         visible: false,
@@ -106,7 +111,8 @@ function showProgress(bar, players, state, length) {
             updating = true;
             slider.value = Math.max(0, Math.min(1, position / length));
             // GNOME 51 keeps the last drag/scroll value as the next keyboard step's base.
-            slider._unsnappedValue = null;
+            if ('_unsnappedValue' in slider)
+                slider._unsnappedValue = null;
             elapsed.text = clockTime(Math.max(0, Math.min(length, position)));
             updating = false;
             if (!progress.visible) {
@@ -133,7 +139,7 @@ function controls(players, state, pid) {
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
         style: CONTROLS_STYLE + ' padding-bottom: 8px;',
-        orientation: Clutter.Orientation.VERTICAL,
+        ...VERTICAL_LAYOUT,
         x_align: Clutter.ActorAlign.FILL,
         y_align: Clutter.ActorAlign.END,
         x_expand: true, y_expand: true,
