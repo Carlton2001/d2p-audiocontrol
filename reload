@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+mkdir -p .reload
+# GJS caches modules by URI, including relative imports.
+build=$(mktemp -d .reload/build-XXXXXXXX)
+cp extension.js players.js stylesheet.css "$build/"
+printf '%s' "${build##*/}" > "$build/ready"
+mv "$build/ready" .reload/current
+printf 'Version préparée : %s\n' "$build"
+for i in $(seq 1 50); do
+    if [ -f "$build/result" ]; then
+        result=$(cat "$build/result")
+        printf '%s\n' "$result"
+        [ "$result" = "OK ${build##*/}" ] && exit 0
+        exit 1
+    fi
+    sleep 0.1
+done
+printf 'Aucune confirmation. Si nécessaire, activer dans Looking Glass (Alt+F2 puis lg) :\n' >&2
+uri=$(LC_ALL=C gio info -a standard::name dev.js | sed -n 's/^uri: //p')
+printf "await (await import('%s')).start()\n" "$uri" >&2
+exit 2

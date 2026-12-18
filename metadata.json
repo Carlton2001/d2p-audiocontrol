@@ -1,0 +1,7 @@
+{
+  "uuid": "d2p-audiocontrol@carlton2001.github.io",
+  "name": "Dash to Panel Audio Control",
+  "description": "Contrôles MPRIS dans les aperçus de fenêtres de Dash to Panel.",
+  "shell-version": ["51"],
+  "version": 7
+}
