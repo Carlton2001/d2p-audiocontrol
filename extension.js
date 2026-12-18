@@ -18,6 +18,17 @@ function playerFor(window, players) {
     return players.find(ids, app?.get_name(), window.get_pid());
 }
 
+const BACKGROUND = 'background-color: rgba(26, 26, 30, 0.94);';
+
+function updateButtonStyle(button) {
+    const active = button.has_style_pseudo_class('active');
+    const highlighted = button.has_style_pseudo_class('hover') ||
+        button.has_style_pseudo_class('focus');
+    const opacity = active ? 0.26 : highlighted ? 0.16 : 0;
+    button.style = 'padding: 6px 10px; border-radius: 16px;' +
+        (opacity ? ` background-color: rgba(255, 255, 255, ${opacity});` : '');
+}
+
 function addProgress(bar, player, pendingSeeks) {
     const metadata = property(player, 'Metadata');
     const length = metadata?.['mpris:length']?.deepUnpack();
@@ -30,9 +41,13 @@ function addProgress(bar, player, pendingSeeks) {
     const progress = new St.BoxLayout({
         orientation: Clutter.Orientation.VERTICAL,
         style_class: 'd2p-audio-progress',
+        style: BACKGROUND + ' padding: 2px 12px 6px; color: #f6f5f4; font-size: 11px;',
         visible: false,
     });
     const slider = new Slider(0);
+    slider.style = 'height: 18px; -barlevel-height: 4px; -slider-handle-radius: 5px;' +
+        ' -barlevel-background-color: rgba(255, 255, 255, 0.24);' +
+        ' -barlevel-active-background-color: #99c1f1; color: #ffffff;';
     slider.accessible_name = 'Position de lecture';
     slider.reactive = slider.can_focus = Boolean(seekable);
     const times = new St.BoxLayout();
@@ -108,6 +123,7 @@ function addProgress(bar, player, pendingSeeks) {
 function controls(player, pendingSeeks) {
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
+        style: 'spacing: 4px; color: #ffffff;',
         orientation: Clutter.Orientation.VERTICAL,
         x_align: Clutter.ActorAlign.FILL,
         y_align: Clutter.ActorAlign.END,
@@ -115,6 +131,7 @@ function controls(player, pendingSeeks) {
     });
     const buttons = new St.BoxLayout({
         style_class: 'd2p-audio-buttons',
+        style: BACKGROUND + ' border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 17px;',
         x_align: Clutter.ActorAlign.CENTER,
     });
     bar.add_child(buttons);
@@ -125,6 +142,8 @@ function controls(player, pendingSeeks) {
             reactive: enabled, can_focus: enabled, opacity: enabled ? 255 : 90,
             child: new St.Icon({icon_name: 'media-' + icon + '-symbolic', icon_size: 20}),
         });
+        updateButtonStyle(actor);
+        actor.connect('notify::pseudo-class', updateButtonStyle);
         actor.connect('clicked', () => command(player, method));
         buttons.add_child(actor);
     }

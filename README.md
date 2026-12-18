@@ -74,7 +74,7 @@ The extension relies on Dash to Panel internals. Updates to Dash to Panel may re
 
 With the extension enabled, run `./reload` from the repository root. The first time you run it, press Alt+F2, type `lg`, and press Enter to open Looking Glass. Paste the command printed by the script. It loads the latest prepared build and listens for future reload requests. Only run this command in a trusted repository because the code runs inside GNOME Shell.
 
-The agent then runs `./reload` after making changes. Each run copies the JavaScript and CSS files into a new directory under `.reload/` to bypass the module cache. The message `OK build-…` confirms activation. Prepared builds remain on disk, and loaded modules stay in memory until the session ends.
+The agent then runs `./reload` after making changes. Each run copies the JavaScript files into a new directory under `.reload/` to bypass the module cache. The message `OK build-…` confirms activation. Prepared builds remain on disk, and loaded modules stay in memory until the session ends.
 
 Disabling the extension stops the loader. Re-enabling it restores the code originally loaded for the session. The installed files remain unchanged. To make changes permanent, follow the [local installation instructions](#local-installation).
 

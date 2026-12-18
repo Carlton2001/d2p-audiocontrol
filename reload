@@ -5,7 +5,7 @@ umask 077
 mkdir -p .reload
 # GJS caches modules by URI, including relative imports.
 build=$(mktemp -d .reload/build-XXXXXXXX)
-cp extension.js players.js stylesheet.css "$build/"
+cp extension.js players.js "$build/"
 printf '%s' "${build##*/}" > "$build/ready"
 mv "$build/ready" .reload/current
 printf 'Version préparée : %s\n' "$build"

@@ -14,7 +14,7 @@ export async function start() {
 
     const extension = Main.extensionManager.lookup(uuid);
     const original = extension?.stateObj;
-    if (!original?._state || !extension.stylesheet)
+    if (!original?._state)
         throw new Error('Active d’abord Dash to Panel Audio Control.');
 
     const monitor = dir.monitor_directory(Gio.FileMonitorFlags.NONE, null);
@@ -58,10 +58,6 @@ export async function start() {
             return;
 
         const next = new AudioControl({...extension.metadata, dir: extension.dir, path: extension.path});
-        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-        const css = build.get_child('stylesheet.css');
-        // Validate the new stylesheet before removing the working version.
-        theme.load_stylesheet(css);
         try {
             if (active === original)
                 disable.call(original);
@@ -69,7 +65,6 @@ export async function start() {
                 active.disable();
             next.enable();
         } catch (error) {
-            theme.unload_stylesheet(css);
             try {
                 next.disable();
             } catch (cleanupError) {
@@ -78,8 +73,11 @@ export async function start() {
             active.enable();
             throw error;
         }
-        theme.unload_stylesheet(extension.stylesheet);
-        extension.stylesheet = css;
+        // The installed version may still have the old global stylesheet.
+        if (extension.stylesheet) {
+            St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(extension.stylesheet);
+            delete extension.stylesheet;
+        }
         active = next;
     }
 

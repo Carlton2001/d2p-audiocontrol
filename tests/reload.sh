@@ -3,13 +3,13 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp reload dev.js stylesheet.css "$tmp"
+cp reload dev.js "$tmp"
 # Exercise real GJS imports and file monitoring with a stand-in for GNOME Shell.
 sed -e '/^import St /d' -e '/^import \* as Main /d' dev.js > "$tmp/test.js"
 cd "$tmp"
 cat >> test.js <<'JS'
 const global = {stage: {}};
-const theme = {load_stylesheet() {}, unload_stylesheet() {}};
+const theme = {unload_stylesheet() {}};
 const St = {ThemeContext: {get_for_stage: () => ({get_theme: () => theme})}};
 const extension = {stateObj: {_state: 1, disable() {}, enable() {}}, stylesheet: {}};
 const Main = {extensionManager: {lookup: () => extension}};
