@@ -5,7 +5,6 @@ import Gio from 'gi://Gio';
 const ROOT = 'org.mpris.MediaPlayer2';
 const PATH = '/org/mpris/MediaPlayer2';
 const DBUS = 'org.freedesktop.DBus';
-const bus = Gio.DBus.session;
 
 function normalize(value) {
     return value?.trim().toLowerCase().replace(/\.desktop$/, '');
@@ -33,7 +32,7 @@ function score(entry, ids, names, pid) {
     return 0;
 }
 
-function proxy(name, iface, cancel) {
+function proxy(bus, name, iface, cancel) {
     return new Promise((resolve, reject) => {
         Gio.DBusProxy.new(bus, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null,
             name, PATH, iface, cancel, (_, result) => {
@@ -87,10 +86,11 @@ export function command(player, method, params = null) {
 
 export class Players {
     constructor(changed) {
+        this.bus = Gio.DBus.session;
         this.changed = changed;
         this.entries = new Map();
         this.cancel = new Gio.Cancellable();
-        this.watch = bus.signal_subscribe(DBUS, DBUS, 'NameOwnerChanged',
+        this.watch = this.bus.signal_subscribe(DBUS, DBUS, 'NameOwnerChanged',
             '/org/freedesktop/DBus', null, Gio.DBusSignalFlags.NONE,
             (_, sender, path, iface, signal, params) => {
                 const [name, , owner] = params.deepUnpack();
@@ -101,10 +101,12 @@ export class Players {
                     this.add(name);
                 this.changed();
             });
-        bus.call(DBUS, '/org/freedesktop/DBus', DBUS, 'ListNames', null,
+        this.bus.call(DBUS, '/org/freedesktop/DBus', DBUS, 'ListNames', null,
             null, Gio.DBusCallFlags.NONE, 3000, this.cancel, (source, result) => {
                 try {
                     const [names] = source.call_finish(result).deepUnpack();
+                    if (this.cancel.is_cancelled())
+                        return;
                     for (const name of names) {
                         if (name.startsWith(ROOT + '.') && !this.entries.has(name))
                             this.add(name);
@@ -121,8 +123,8 @@ export class Players {
         this.entries.set(name, entry);
         try {
             const [root, player] = await Promise.all([
-                proxy(name, ROOT, this.cancel),
-                proxy(name, ROOT + '.Player', this.cancel),
+                proxy(this.bus, name, ROOT, this.cancel),
+                proxy(this.bus, name, ROOT + '.Player', this.cancel),
             ]);
             if (this.entries.get(name) !== entry || !player.g_name_owner)
                 return;
@@ -133,7 +135,7 @@ export class Players {
             entry.player = player;
             entry.signal = player.connect('g-properties-changed', this.changed);
             // The unique owner avoids matching a replacement process after a restart.
-            bus.call(DBUS, '/org/freedesktop/DBus', DBUS, 'GetConnectionUnixProcessID',
+            this.bus.call(DBUS, '/org/freedesktop/DBus', DBUS, 'GetConnectionUnixProcessID',
                 new GLib.Variant('(s)', [player.g_name_owner]), null,
                 Gio.DBusCallFlags.NONE, 3000, this.cancel, (source, result) => {
                     try {
@@ -182,7 +184,7 @@ export class Players {
     }
 
     destroy() {
-        bus.signal_unsubscribe(this.watch);
+        this.bus.signal_unsubscribe(this.watch);
         this.cancel.cancel();
         for (const name of this.entries.keys())
             this.remove(name);

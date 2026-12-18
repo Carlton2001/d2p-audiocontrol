@@ -18,10 +18,7 @@ function playerFor(window, players) {
     return players.find(ids, app?.get_name(), window.get_pid());
 }
 
-// Preview widgets can be rebuilt while a player is still applying SetPosition.
-const pendingSeeks = new WeakMap();
-
-function addProgress(bar, player) {
+function addProgress(bar, player, pendingSeeks) {
     const metadata = property(player, 'Metadata');
     const length = metadata?.['mpris:length']?.deepUnpack();
     if (!Number.isSafeInteger(length) || length <= 0)
@@ -108,7 +105,7 @@ function addProgress(bar, player) {
     });
 }
 
-function controls(player) {
+function controls(player, pendingSeeks) {
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
         orientation: Clutter.Orientation.VERTICAL,
@@ -137,12 +134,14 @@ function controls(player) {
     else
         button('Lecture', 'playback-start', 'PlayPause', 'CanPlay');
     button('Suivant', 'skip-forward', 'Next', 'CanGoNext');
-    addProgress(bar, player);
+    addProgress(bar, player, pendingSeeks);
     return bar;
 }
 
 export default class AudioControl extends Extension {
     enable() {
+        // Previews can be rebuilt while a player is still applying SetPosition.
+        this._pendingSeeks = new WeakMap();
         this._menus = new Set();
         this._bars = new Map();
         this._bins = new Set();
@@ -196,7 +195,7 @@ export default class AudioControl extends Extension {
                     const player = playerFor(preview.window, this._players);
                     if (!player || !property(player, 'CanControl'))
                         continue;
-                    const bar = controls(player);
+                    const bar = controls(player, this._pendingSeeks);
                     // A bottom title is the sibling immediately after the thumbnail.
                     const footer = bin?.get_next_sibling();
                     if (footer)
@@ -228,6 +227,8 @@ export default class AudioControl extends Extension {
         this._panel?.disconnectObject(this);
         this._panel = null;
         this._players.destroy();
+        this._players = null;
+        this._pendingSeeks = null;
         this._detach();
         if (this._idle)
             GLib.Source.remove(this._idle);

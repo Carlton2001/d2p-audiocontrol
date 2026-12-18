@@ -13,7 +13,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Only tags matching `vMAJOR.MINOR.PATCH` trigger publication. Once the tests and build pass, GitHub Actions creates a release with generated notes and attaches the installable ZIP. The tag does not change the numeric GNOME extension version in `metadata.json`.
+Only tags matching `vMAJOR.MINOR.PATCH` trigger publication. Once the tests and build pass, GitHub Actions creates a release with generated notes and attaches the installable ZIP. GNOME Extensions assigns its own version number on submission.
 
 ## Local installation
 
@@ -77,6 +77,12 @@ With the extension enabled, run `./reload` from the repository root. The first t
 The agent then runs `./reload` after making changes. Each run copies the JavaScript and CSS files into a new directory under `.reload/` to bypass the module cache. The message `OK build-…` confirms activation. Prepared builds remain on disk, and loaded modules stay in memory until the session ends.
 
 Disabling the extension stops the loader. Re-enabling it restores the code originally loaded for the session. The installed files remain unchanged. To make changes permanent, follow the [local installation instructions](#local-installation).
+
+## GNOME Extensions submission
+
+Submit the installable ZIP at [GNOME Extensions](https://extensions.gnome.org/upload/). Keep the UUID unchanged for updates. Before submitting, test each declared GNOME Shell version with Dash to Panel enabled, disabled, and re-enabled. Check that disabling this extension removes the controls while leaving the previews usable.
+
+For reviewers, the extension listens for Dash to Panel’s panel and preview events and adds controls to matching previews. It communicates with media players over the session bus using MPRIS. It does not enable or disable Dash to Panel. The development loader is excluded from the archive.
 
 ## License
 

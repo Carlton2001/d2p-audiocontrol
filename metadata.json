@@ -1,7 +1,9 @@
 {
   "uuid": "d2p-audiocontrol@carlton2001.github.io",
   "name": "Dash to Panel Audio Control",
-  "description": "Contrôles MPRIS dans les aperçus de fenêtres de Dash to Panel.",
-  "shell-version": ["51"],
-  "version": 7
+  "description": "Control media playback directly from Dash to Panel window previews. Play, pause, skip tracks, and seek in compatible MPRIS players.\n\nRequires Dash to Panel with window previews enabled.",
+  "shell-version": [
+    "51"
+  ],
+  "url": "https://github.com/Carlton2001/d2p-audiocontrol"
 }
