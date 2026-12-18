@@ -1,4 +1,4 @@
-import {Players} from '../players.js';
+import {Players, playbackInfo} from '../players.js';
 
 function entry(fields, playing = false, controllable = true) {
     const props = {CanControl: controllable, PlaybackStatus: playing ? 'Playing' : 'Paused'};
@@ -38,3 +38,19 @@ check(null, 'org.example.Player', 'Audio Player');
 check(null, 'firefox-helper');
 check(null, null, null, 0);
 print('14 tests de correspondance réussis');
+
+for (const [id, length, relative, duration] of [
+    ['/track/1', 123, false, 123],
+    ['/track/1', 0, false, null],
+    [undefined, 123, true, 123],
+    ['invalid', -1, true, null],
+    ['/org/mpris/MediaPlayer2/TrackList/NoTrack', undefined, true, null],
+]) {
+    const info = playbackInfo({
+        'mpris:trackid': {deepUnpack: () => id},
+        'mpris:length': {deepUnpack: () => length},
+    });
+    if (info.relative !== relative || info.length !== duration || (!relative && info.track !== id))
+        throw new Error(`Métadonnées mal interprétées pour ${id} / ${length}`);
+}
+print('5 tests de progression réussis');

@@ -7,7 +7,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
-import {Players, clockTime, command, property, readPosition} from './players.js';
+import {Players, clockTime, command, localDuration, playbackInfo, property, readPosition} from './players.js';
 
 const PANEL = 'dash-to-panel@jderose9.github.com';
 
@@ -29,15 +29,24 @@ function updateButtonStyle(button) {
         (opacity ? ` background-color: rgba(255, 255, 255, ${opacity});` : '');
 }
 
-function addProgress(bar, player, pendingSeeks) {
-    const metadata = property(player, 'Metadata');
-    const length = metadata?.['mpris:length']?.deepUnpack();
-    if (!Number.isSafeInteger(length) || length <= 0)
-        return;
+function addProgress(bar, player, pendingSeeks, pid) {
+    const {length, title, path, track, relative} = playbackInfo(property(player, 'Metadata'));
+    if (length) {
+        showProgress(bar, player, pendingSeeks, length, track, relative);
+    } else if (path || title) {
+        const cancel = new Gio.Cancellable();
+        bar.connect('destroy', () => cancel.cancel());
+        localDuration(pid, title, path, cancel).then(duration => {
+            if (duration && !cancel.is_cancelled())
+                showProgress(bar, player, pendingSeeks, duration, track, relative);
+        }).catch(() => {
+            // Access to /proc or ffprobe may be unavailable.
+        });
+    }
+}
 
-    const track = metadata['mpris:trackid']?.deepUnpack();
-    const seekable = property(player, 'CanSeek') && GLib.Variant.is_object_path(track ?? '') &&
-        track !== '/org/mpris/MediaPlayer2/TrackList/NoTrack';
+function showProgress(bar, player, pendingSeeks, length, track, relative) {
+    const seekable = property(player, 'CanSeek');
     const progress = new St.BoxLayout({
         orientation: Clutter.Orientation.VERTICAL,
         style_class: 'd2p-audio-progress',
@@ -70,7 +79,16 @@ function addProgress(bar, player, pendingSeeks) {
         revision++;
         const target = Math.min(length - 1, Math.round(slider.value * length));
         pendingSeeks.set(player, {track, target, started: GLib.get_monotonic_time()});
-        command(player, 'SetPosition', new GLib.Variant('(ox)', [track, target]));
+        if (relative) {
+            const request = revision;
+            readPosition(player, cancel, position => {
+                if (request === revision && Number.isSafeInteger(position) &&
+                    playbackInfo(property(player, 'Metadata')).track === track)
+                    command(player, 'Seek', new GLib.Variant('(x)', [target - position]));
+            });
+        } else {
+            command(player, 'SetPosition', new GLib.Variant('(ox)', [track, target]));
+        }
     }
 
     slider.connect('drag-begin', () => { dragging = true; });
@@ -113,6 +131,7 @@ function addProgress(bar, player, pendingSeeks) {
     }
 
     bar.connect('notify::mapped', refresh);
+    refresh();
     const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, refresh);
     bar.connect('destroy', () => {
         cancel.cancel();
@@ -120,7 +139,7 @@ function addProgress(bar, player, pendingSeeks) {
     });
 }
 
-function controls(player, pendingSeeks) {
+function controls(player, pendingSeeks, pid) {
     const bar = new St.BoxLayout({
         style_class: 'd2p-audio-controls',
         style: 'spacing: 4px; color: #ffffff;',
@@ -153,7 +172,7 @@ function controls(player, pendingSeeks) {
     else
         button('Lecture', 'playback-start', 'PlayPause', 'CanPlay');
     button('Suivant', 'skip-forward', 'Next', 'CanGoNext');
-    addProgress(bar, player, pendingSeeks);
+    addProgress(bar, player, pendingSeeks, pid);
     return bar;
 }
 
@@ -214,7 +233,7 @@ export default class AudioControl extends Extension {
                     const player = playerFor(preview.window, this._players);
                     if (!player || !property(player, 'CanControl'))
                         continue;
-                    const bar = controls(player, this._pendingSeeks);
+                    const bar = controls(player, this._pendingSeeks, preview.window.get_pid());
                     // A bottom title is the sibling immediately after the thumbnail.
                     const footer = bin?.get_next_sibling();
                     if (footer)

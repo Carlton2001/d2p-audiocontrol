@@ -190,3 +190,84 @@ export class Players {
             this.remove(name);
     }
 }
+
+function asyncCall(source, method, ...args) {
+    return new Promise((resolve, reject) => {
+        source[method + '_async'](...args, (_, result) => {
+            try {
+                resolve(source[method + '_finish'](result));
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}
+
+export function playbackInfo(metadata) {
+    const value = key => metadata?.[key]?.deepUnpack();
+    const length = value('mpris:length');
+    const id = value('mpris:trackid');
+    const relative = typeof id !== 'string' || !GLib.Variant.is_object_path(id) ||
+        id === '/org/mpris/MediaPlayer2/TrackList/NoTrack';
+    const title = value('xesam:title');
+    const url = value('xesam:url');
+    const path = typeof url === 'string' && url.startsWith('file:///') ?
+        Gio.File.new_for_uri(url).get_path() : null;
+    return {
+        length: Number.isSafeInteger(length) && length > 0 ? length : null,
+        title, path, relative,
+        track: relative ? JSON.stringify([url, title, value('xesam:artist'), length]) : id,
+    };
+}
+
+// Flatpak's D-Bus owner can be a proxy. Only probe files open in the window
+// process, using the local URL or title for matching, never as ffprobe input.
+export async function localDuration(pid, title, path, cancel) {
+    if (!(pid > 0) || !(title || path))
+        return null;
+    const directory = Gio.File.new_for_path(`/proc/${pid}/fd`);
+    const files = await asyncCall(directory, 'enumerate_children',
+        'standard::name,standard::symlink-target', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+        GLib.PRIORITY_LOW, cancel);
+    try {
+        for (;;) {
+            const batch = await asyncCall(files, 'next_files', 64, GLib.PRIORITY_LOW, cancel);
+            if (!batch.length)
+                return null;
+            for (const info of batch) {
+                const target = info.get_symlink_target();
+                if (!/\.(flac|mp3|ogg|opus|m4a|wav|aac|oga|wma|ape|wv|mp4|mkv|webm|mov|avi|m4v|ogv|mpeg|mpg)$/i.test(target))
+                    continue;
+                const matchesPath = path && target === path;
+                if (!matchesPath && (!title || (path && !target.startsWith('/run/flatpak/doc/'))))
+                    continue;
+                const probe = Gio.Subprocess.new(['ffprobe', '-v', 'error',
+                    '-protocol_whitelist', 'file', '-show_entries',
+                    'format=duration:format_tags=title', '-of', 'json',
+                    files.get_child(info).get_path()],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+                const timeout = GLib.timeout_add(GLib.PRIORITY_LOW, 2000, () => {
+                    probe.force_exit();
+                    return GLib.SOURCE_CONTINUE;
+                });
+                try {
+                    const [, output] = await asyncCall(probe, 'communicate_utf8', null, cancel);
+                    if (!probe.get_successful())
+                        continue;
+                    const {format} = JSON.parse(output);
+                    const tags = format?.tags ?? {};
+                    const duration = Math.round(Number(format?.duration) * 1e6);
+                    if ((matchesPath || (tags.title ?? tags.TITLE) === title) &&
+                        Number.isSafeInteger(duration) && duration > 0)
+                        return duration;
+                } finally {
+                    GLib.Source.remove(timeout);
+                    if (cancel.is_cancelled())
+                        probe.force_exit();
+                }
+            }
+        }
+    } finally {
+        await asyncCall(files, 'close', GLib.PRIORITY_LOW, null);
+    }
+}

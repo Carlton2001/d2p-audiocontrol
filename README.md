@@ -60,7 +60,9 @@ Play a track in Soliton and hover over its panel icon. Click **Pause**, then **P
 
 The progress bar below the buttons shows the elapsed time and total duration. Click the bar or drag the slider to seek within a track or video. The extension checks the playback position once per second while the preview is visible.
 
-The bar stays hidden if either the duration or the playback position is unavailable. It becomes read-only if the player disallows seeking or does not provide a valid track ID.
+When MPRIS omits the duration, the extension can use optional `ffprobe` to check local audio or video files open in the window process via `/proc`. It matches the file by local path or title. The bar stays hidden if the duration or playback position remains unavailable.
+
+The bar is read-only when the player disallows seeking. Otherwise, the extension uses `SetPosition` with a valid track ID and relative `Seek` without one.
 
 ## Limitations
 
